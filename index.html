@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KYC Rapide</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--card:#f1f2f4;--ac:#d71920;--mut:#666;--bd:#cfcfcf;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121212;--fg:#f0f0f0;--card:#1f1f1f;--mut:#aaa;--bd:#444}}
+:root[data-theme="dark"]{--bg:#121212;--fg:#f0f0f0;--card:#1f1f1f;--mut:#aaa;--bd:#444}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;max-width:560px;margin:auto;padding:12px}
+h1{font-size:20px;margin:4px 0 10px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1}
+button{font:inherit;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--fg)}
+button.on,button.main{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 3px}
+input{width:100%;box-sizing:border-box;font:inherit;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--fg)}
+.big{font-size:26px;font-weight:700;word-break:break-word;background:var(--card);border-radius:12px;padding:18px;margin:8px 0;min-height:40px}
+.row{display:flex;gap:8px;margin-top:10px}.row button{flex:1}
+.ord{display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--bd)}
+.ord span{flex:1}.ord button{padding:6px 12px}
+.mut{color:var(--mut);font-size:13px}
+.ph{overflow:auto;max-height:45vh;border:1px solid var(--bd);border-radius:10px;margin-bottom:8px}
+.raw{white-space:pre-wrap;font-size:12px;margin:6px 0}
+</style></head><body>
+<h1>KYC Rapide</h1>
+<div class="tabs">
+<button id="t0" onclick="tab(0)">1. Saisie</button>
+<button id="t1" onclick="tab(1)">2. Copier</button>
+<button id="t2" onclick="tab(2)">Ordre</button>
+</div>
+<div id="v"></div>
+<script>
+const F=[["num","Numéro d’identification principal (NN)"],["nom","Nom"],["postnom","Post-nom"],["prenom","Prénom"],["date","Date de naissance"],["sexe","Genre"],["tel2","Autre numéro de téléphone"],["lieu","Lieu de naissance"],["adresse","Adresse"],["origine","Origine"],["deliv","Date de délivrance"]];
+const L=Object.fromEntries(F);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let S={order:F.map(f=>f[0]),off:["tel2","lieu","adresse","origine","deliv"],data:{},i:0,raw:""},T=0;
+try{Object.assign(S,JSON.parse(localStorage.getItem("kyc2")||"{}"))}catch(e){}
+S.order=S.order.filter(k=>L[k]);F.forEach(f=>{if(!S.order.includes(f[0]))S.order.push(f[0])});
+function save(){try{localStorage.setItem("kyc2",JSON.stringify(S))}catch(e){}}
+function act(){return S.order.filter(k=>!S.off.includes(k))}
+function tab(n){T=n;draw()}
+async function cp(t){try{await navigator.clipboard.writeText(t);return 1}catch(e){const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();let ok=0;try{ok=document.execCommand("copy")}catch(e){}a.remove();return ok}}
+function draw(){
+ [0,1,2].forEach(n=>document.getElementById("t"+n).className=n==T?"on":"");
+ const v=document.getElementById("v"),A=act();
+ if(T==0){
+  v.innerHTML=PH()+A.map(k=>`<label>${L[k]}</label><input id="f_${k}" value="${esc(S.data[k]||"")}" oninput="S.data['${k}']=this.value;save()" autocomplete="off">`).join("")+
+  `<div class="row"><button onclick="tab(1)" class="main">Passer à la copie</button><button onclick="clr()">Nouveau client</button></div>`+
+  (S.raw?`<details class="mut"${S.low?" open":""}><summary>Texte lu</summary><pre class="raw">${esc(S.raw)}</pre></details>`:"");paint();
+ }else if(T==1){
+  if(S.i>=A.length)S.i=0;
+  const k=A[S.i],val=S.data[k]||"";
+  v.innerHTML=`<div class="mut">Champ ${S.i+1} / ${A.length}</div><label>${L[k]}</label><div class="big">${esc(val)||"(vide)"}</div>
+  <div class="row"><button onclick="S.i=(S.i-1+${A.length})%${A.length};save();draw()">◀ Précédent</button><button class="main" id="go" onclick="go()">${S.i==A.length-1?"Copier (dernier) ✔":"Copier et suivant ▶"}</button></div>
+  <div class="row"><button onclick="tab(0)">✎ Corriger</button><button onclick="clr()">Nouveau client</button></div>
+  <p class="mut">Dans Airtel : tape un caractère, puis touche la suggestion de collage du clavier.</p>`;
+ }else{
+  v.innerHTML=`<p class="mut">Mets les champs dans l’ordre des écrans Airtel. Décoche ceux que tu n’utilises pas.</p>`+
+  S.order.map((k,j)=>`<div class="ord"><input type="checkbox" style="width:auto" ${S.off.includes(k)?"":"checked"} onchange="tg('${k}')"><span>${L[k]}</span><button onclick="mv(${j},-1)">↑</button><button onclick="mv(${j},1)">↓</button></div>`).join("");
+ }
+}
+async function go(){
+ const A=act(),k=A[S.i];await cp(S.data[k]||"");try{navigator.vibrate(30)}catch(e){}
+ S.i=(S.i+1)%A.length;save();draw();
+}
+function mv(j,d){const o=S.order,n=j+d;if(n<0||n>=o.length)return;[o[j],o[n]]=[o[n],o[j]];save();draw()}
+function tg(k){const i=S.off.indexOf(k);i<0?S.off.push(k):S.off.splice(i,1);S.i=0;save();draw()}
+function clr(){if(confirm("Effacer les infos de ce client ?")){S.data={};S.raw="";S.i=0;IM=null;T=0;save();draw()}}
+let IM=null,R=0,Z=1;
+function PH(){return `<input id="cam" type="file" accept="image/*" capture="environment" hidden onchange="pick(this.files[0])"><input id="gal" type="file" accept="image/*" hidden onchange="pick(this.files[0])"><div class="ph" style="display:${IM?"block":"none"}"><canvas id="cv" style="display:block;width:100%"></canvas></div><div class="row"><button onclick="document.getElementById('cam').click()">📷 Photo</button><button onclick="document.getElementById('gal').click()">🖼 Galerie</button></div>${IM?`<div class="row"><button onclick="rot()">↻ Tourner</button><button onclick="zm(-.5)">−</button><button onclick="zm(.5)">+</button></div><div class="row"><button class="main" onclick="scan()">🔍 Lire la carte</button></div><p class="mut" id="sc"></p>`:""}`}
+function pick(f){if(!f)return;const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{IM=i;R=0;Z=1;URL.revokeObjectURL(u);draw();scan()};i.src=u}
+function paint(){const c=document.getElementById("cv");if(!c||!IM)return;const sw=R%2,w=sw?IM.height:IM.width,h=sw?IM.width:IM.height,m=Math.min(1,1600/Math.max(w,h));c.width=w*m;c.height=h*m;const x=c.getContext("2d");x.save();x.translate(c.width/2,c.height/2);x.rotate(R*Math.PI/2);x.drawImage(IM,-IM.width*m/2,-IM.height*m/2,IM.width*m,IM.height*m);x.restore();c.style.width=(100*Z)+"%"}
+function rot(){R=(R+1)%4;paint()}
+function zm(d){Z=Math.max(1,Math.min(4,Z+d));paint()}
+
+/* Lecture de la carte : OCR du téléphone (ML Kit), sans clé et sans compte */
+function OCRP(){try{const C=window.Capacitor;if(!C||!C.PluginHeaders)return null;const h=C.PluginHeaders.find(x=>x.methods&&x.methods.some(y=>y.name==="detectText"));return(h&&C.Plugins&&C.Plugins[h.name])||null}catch(e){return null}}
+function parseCard(raw){
+ const T=raw.replace(/\r/g,"").replace(/[ \t]+/g," "),o={};let m;
+ m=T.match(/NN[^\d\n]{0,6}((?:\d\s?){10}\d)/i);
+ o.num=m?m[1].replace(/\s/g,""):((T.match(/\b\d{11}\b/)||[])[0]||"");
+ m=T.match(/^\s*Nom\s*[:;.]\s*(.+)$/im);if(m)o.nom=m[1].replace(/\s*Sexe.*$/i,"").trim();
+ m=T.match(/Post[-\s]*nom\s*\/\s*Pr[eé]nom\s*[:;.]?\s*([^\/\n]+?)\s*\/\s*([^\n]+)/i);
+ if(m&&!/date|lieu|adresse|origine|sexe/i.test(m[1]+m[2])){o.postnom=m[1].trim();o.prenom=m[2].trim()}
+ m=T.match(/Date\s*\/\s*Lieu[^:;\n]*[:;.]?\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4})([^\n]*)/i);
+ if(m){o.date=m[1].padStart(2,"0")+"/"+m[2].padStart(2,"0")+"/"+m[3];
+  let l=m[4].replace(/^[\s:;.,-]+/,"").trim();
+  if(!l){const r=T.slice(m.index+m[0].length).split("\n").map(s=>s.trim()).filter(Boolean)[0]||"";if(r&&!/[:;]/.test(r))l=r}
+  if(l)o.lieu=l}
+ m=T.match(/Sexe\s*[:;.]?\s*([MF])\b/i);if(m)o.sexe=m[1].toUpperCase();
+ m=T.match(/Adresse\s*[:;.]?\s*([\s\S]*?)(?=Origine|$)/i);
+ if(m){const a=m[1].replace(/Sexe\s*[:;.]?\s*[MF]\b/gi,"").replace(/\s*\n\s*/g," ").trim();if(a)o.adresse=a}
+ m=T.match(/Origine\s*[:;.]?\s*([\s\S]*)$/i);
+ if(m){const Q=[];for(const s of m[1].split("\n").map(x=>x.trim()).filter(Boolean)){if(/^[A-Z]{0,2}\d{5,}$/.test(s)||/CENI/i.test(s))break;Q.push(s)}const g=Q.join(" ").trim();if(g)o.origine=g}
+ if(!o.postnom){
+  const ls=T.split("\n").map(s=>s.trim()),i=ls.findIndex(s=>/post/i.test(s));
+  if(i>=0){
+   let v="",s=ls[i];
+   if(s.includes(":"))v=s.slice(s.indexOf(":")+1).trim();
+   else{const q=s.search(/pr.?nom[^]*$/i);v=q>=0?s.slice(q).replace(/^pr.?nom\s*/i,"").trim():""}
+   if(!v)v=ls.slice(i+1).find(x=>x&&!/[:;]/.test(x))||"";
+   if(/date|lieu|adresse|origine|sexe/i.test(v))v="";
+   const p=v.split(/\s*\/\s*|\s+/).filter(Boolean);
+   if(p.length){o.postnom=p[0];if(p.length>1)o.prenom=p.slice(1).join(" ")}
+  }
+ }
+ if(!o.date){const d=T.match(/(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*((?:19|20)\d{2})/);if(d)o.date=d[1].padStart(2,"0")+"/"+d[2].padStart(2,"0")+"/"+d[3]}
+ return o}
+function applyRead(d){let n=0;F.forEach(f=>{const k=f[0];if(d&&typeof d[k]==="string"&&d[k].trim()){S.data[k]=d[k].trim();n++}});return n}
+function done(n){
+ S.low=n<6;save();draw();
+ const s=document.getElementById("sc");
+ if(s)s.textContent=n>=6?"Lu. Vérifie chaque champ avant de copier.":n?"Lecture incomplète. Complète à la main. Voir « Texte lu » en bas.":"Rien trouvé. Reprends la photo, plus près et bien droite.";
+ if(n){const q=document.querySelector("input[id^=f_]");if(q)q.scrollIntoView({behavior:"smooth",block:"start"});try{navigator.vibrate(40)}catch(e){}}
+}
+async function scan(){
+ const m=document.getElementById("sc"),c=document.getElementById("cv");
+ if(!c||!IM)return;
+ const P=OCRP();
+ if(!P){if(typeof claude!=="undefined")return scanSample();m.textContent="La lecture marche dans l’application installée (APK).";return}
+ m.textContent="Lecture en cours...";
+ try{
+  const b=c.toDataURL("image/jpeg",.9).split(",")[1];
+  const r=await P.detectText({base64Image:b,rotation:0});
+  let raw=r.text||"";
+  if(!raw)raw=(r.blocks||[]).flatMap(k=>(k.lines||[]).map(l=>l.text||(l.elements||[]).map(e=>e.text).join(" "))).join("\n");
+  S.raw=raw;
+  done(applyRead(parseCard(raw)));
+ }catch(e){m.textContent="Lecture ratée. Réessaie avec une autre photo."}
+}
+/* Dans la page Claude seulement */
+async function scanSample(){
+ const m=document.getElementById("sc"),c=document.getElementById("cv");
+ try{
+  m.textContent="Lecture en cours...";
+  const sp=await claude.use("sample");
+  const lim=sp&&sp.limits?await sp.limits():null;
+  if(!sp||!lim||!lim.images){m.textContent="Lecture automatique indisponible ici. Saisis à la main.";return}
+  const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.85));
+  const d=await sp.json("Voici la photo d’une carte d’électeur de la RDC. Réponds seulement avec un objet JSON ayant ces clés : num (numéro NN, 11 chiffres), nom, postnom, prenom (la carte écrit « Post-nom/Prénom : X/Y » : X est le post-nom, Y le prénom), date (JJ/MM/AAAA), sexe (M ou F), lieu, adresse, origine, deliv. Chaîne vide si illisible. N’invente rien.",{images:[b],cache:false});
+  done(applyRead(d));
+ }catch(e){m.textContent="Lecture ratée. Réessaie."}
+}
+draw();
+</script></body></html>
