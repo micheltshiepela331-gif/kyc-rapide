@@ -24,9 +24,11 @@ jobs:
           cp index.html www/index.html
           npm init -y
           npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm i @pantrist/capacitor-plugin-ml-kit-text-recognition@7.0.0
           npx cap init "KYC Rapide" com.lushipratique.kycrapide --web-dir www
           npx cap add android
           sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#</application>#    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr" />\n    </application>#' android/app/src/main/AndroidManifest.xml
           npx cap sync android
       - name: Fabriquer l'APK
         run: |
